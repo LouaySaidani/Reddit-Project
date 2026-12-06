@@ -33,8 +33,16 @@ resource "aws_subnet" "public-subnet2" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name = var.subnet-name2
+    Name                     = var.subnet-name2
+    "kubernetes.io/role/elb" = "1"
   }
+}
+
+# Tag du subnet Jenkins pour que les LoadBalancer Kubernetes le trouvent
+resource "aws_ec2_tag" "subnet1-elb" {
+  resource_id = data.aws_subnet.subnet.id
+  key         = "kubernetes.io/role/elb"
+  value       = "1"
 }
 
 resource "aws_route_table" "rt2" {

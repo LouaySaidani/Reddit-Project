@@ -10,3 +10,11 @@ variable "iam-policy-eks" {}
 variable "iam-policy-node" {}
 variable "cluster-name" {}
 variable "eksnode-group-name" {}
+
+variable "k8s-version" {
+  default = "1.35"
+}
+
+variable "node-instance-type" {
+  default = "t3.medium"
+}

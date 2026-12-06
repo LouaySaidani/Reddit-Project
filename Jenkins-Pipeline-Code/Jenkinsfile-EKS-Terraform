@@ -1,68 +1,52 @@
-properties([
-    parameters([
-        string(defaultValue: 'variables.tfvars', description: 'Specify the file name', name: 'File-Name'),
-        choice(choices: ['apply', 'destroy'], description: 'Select Terraform action', name: 'Terraform-Action')
-    ])
-])
-
+// Crée ou détruit le cluster EKS avec Terraform.
+// Les droits AWS viennent du rôle IAM de l'instance Jenkins (pas de clé à saisir).
 pipeline {
     agent any
+    parameters {
+        string(name: 'File-Name', defaultValue: 'variables.tfvars', description: 'Fichier de variables Terraform')
+        choice(name: 'Terraform-Action', choices: ['apply', 'destroy'], description: 'Action Terraform')
+    }
+    environment {
+        AWS_DEFAULT_REGION = 'us-east-1'
+    }
     stages {
         stage('Checkout from Git') {
             steps {
-                git branch: 'main', url: 'https://github.com/uniquesreedhar/Reddit-Project.git'
+                git branch: 'main', url: 'https://github.com/LouaySaidani/Reddit-Project.git'
             }
         }
         stage('Initializing Terraform') {
             steps {
-                withAWS(credentials: 'aws-key', region: 'us-east-1') {
-                dir('EKS-TF') {
-                    script {
-                        sh 'terraform init'
-                    }
-                }
-                }
+                dir('EKS-TF') { sh 'terraform init -input=false' }
             }
         }
         stage('Validate Terraform Code') {
             steps {
-                withAWS(credentials: 'aws-key', region: 'us-east-1') {
-                dir('EKS-TF') {
-                    script {
-                        sh 'terraform validate'
-                    }
-                }
-                }
+                dir('EKS-TF') { sh 'terraform validate' }
             }
         }
         stage('Terraform Plan') {
             steps {
-                withAWS(credentials: 'aws-key', region: 'us-east-1') {
                 dir('EKS-TF') {
-                    script {
-                        sh "terraform plan -var-file=${params.'File-Name'}"
-                    }
-                }
+                    sh "terraform plan -input=false -var-file=${params.'File-Name' ?: 'variables.tfvars'}"
                 }
             }
         }
         stage('Terraform Action') {
             steps {
-                withAWS(credentials: 'aws-key', region: 'us-east-1') { 
                 script {
-                    echo "${params.'Terraform-Action'}"
+                    def action = params.'Terraform-Action' ?: 'apply'
+                    def varFile = params.'File-Name' ?: 'variables.tfvars'
+                    echo "Action Terraform : ${action}"
                     dir('EKS-TF') {
-                        script {
-                            if (params.'Terraform-Action' == 'apply') {
-                                sh "terraform apply -auto-approve -var-file=${params.'File-Name'}"
-                            } else if (params.'Terraform-Action' == 'destroy') {
-                                sh "terraform destroy -auto-approve -var-file=${params.'File-Name'}"
-                            } else {
-                                error "Invalid value for Terraform-Action: ${params.'Terraform-Action'}"
-                            }
+                        if (action == 'apply') {
+                            sh "terraform apply -input=false -auto-approve -var-file=${varFile}"
+                        } else if (action == 'destroy') {
+                            sh "terraform destroy -input=false -auto-approve -var-file=${varFile}"
+                        } else {
+                            error "Valeur invalide pour Terraform-Action : ${action}"
                         }
                     }
-                }
                 }
             }
         }

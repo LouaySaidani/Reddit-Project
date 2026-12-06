@@ -1,64 +1,64 @@
 #!/bin/bash
-# For Ubuntu 22.04
-# Intsalling Java
-sudo apt update -y
-sudo apt install openjdk-17-jre -y
-sudo apt install openjdk-17-jdk -y
-java --version
+# Ubuntu 24.04 - exécuté automatiquement au premier démarrage (user_data, en root)
+set -x
+export DEBIAN_FRONTEND=noninteractive
+export NEEDRESTART_MODE=a
 
-# Installing Jenkins
-curl -fsSL https://pkg.jenkins.io/debian/jenkins.io-2023.key | sudo tee \
-  /usr/share/keyrings/jenkins-keyring.asc > /dev/null
-echo deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] \
-  https://pkg.jenkins.io/debian binary/ | sudo tee \
-  /etc/apt/sources.list.d/jenkins.list > /dev/null
-sudo apt-get update -y
-sudo apt-get install jenkins -y
+# Swap de 6 Go (t3.medium = 4 Go de RAM seulement)
+fallocate -l 6G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
 
-# Installing Docker 
-#!/bin/bash
-sudo apt update
-sudo apt install docker.io -y
-sudo usermod -aG docker jenkins
-sudo usermod -aG docker ubuntu
-sudo systemctl restart docker
-sudo chmod 777 /var/run/docker.sock
+apt-get update -y
+apt-get install -y fontconfig openjdk-21-jre openjdk-21-jdk curl wget unzip gnupg lsb-release apt-transport-https jq git
 
-# If you don't want to install Jenkins, you can create a container of Jenkins
-# docker run -d -p 8080:8080 -p 50000:50000 --name jenkins-container jenkins/jenkins:lts
+# Jenkins LTS (clé de signature 2026)
+curl -fsSL https://pkg.jenkins.io/debian-stable/jenkins.io-2026.key -o /usr/share/keyrings/jenkins-keyring.asc
+echo "deb [signed-by=/usr/share/keyrings/jenkins-keyring.asc] https://pkg.jenkins.io/debian-stable binary/" > /etc/apt/sources.list.d/jenkins.list
+apt-get update -y
+apt-get install -y jenkins
+systemctl enable --now jenkins
 
-# Run Docker Container of Sonarqube
-#!/bin/bash
-docker run -d  --name sonar -p 9000:9000 sonarqube:lts-community
+# Docker
+apt-get install -y docker.io
+usermod -aG docker jenkins
+usermod -aG docker ubuntu
+systemctl enable --now docker
+chmod 666 /var/run/docker.sock
 
+# SonarQube Community (Elasticsearch embarqué -> paramètres noyau)
+sysctl -w vm.max_map_count=524288
+sysctl -w fs.file-max=131072
+echo "vm.max_map_count=524288" >> /etc/sysctl.conf
+echo "fs.file-max=131072" >> /etc/sysctl.conf
+# Mémoire limitée (~1,5 Go au total) pour tenir sur une t3.medium
+docker run -d --name sonar --restart unless-stopped -p 9000:9000 \
+  -e SONAR_SEARCH_JAVAOPTS="-Xms512m -Xmx512m" \
+  -e SONAR_WEB_JAVAOPTS="-Xmx512m" \
+  -e SONAR_CE_JAVAOPTS="-Xmx512m" \
+  sonarqube:community
 
-# Installing AWS CLI
-#!/bin/bash
-curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-sudo apt install unzip -y
-unzip awscliv2.zip
-sudo ./aws/install
+# AWS CLI v2
+cd /tmp
+curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o awscliv2.zip
+unzip -q awscliv2.zip
+./aws/install
 
-# Installing Kubectl
-#!/bin/bash
-sudo apt update
-sudo apt install curl -y
-sudo curl -LO "https://dl.k8s.io/release/v1.28.4/bin/linux/amd64/kubectl"
-sudo chmod +x kubectl
-sudo mv kubectl /usr/local/bin/
-kubectl version --client
+# kubectl 1.35 (même version que le cluster EKS)
+KVER=$(curl -Ls https://dl.k8s.io/release/stable-1.35.txt)
+curl -LO "https://dl.k8s.io/release/$KVER/bin/linux/amd64/kubectl"
+install -o root -g root -m 0755 kubectl /usr/local/bin/kubectl
 
-# Installing Terraform
-#!/bin/bash
-wget -O- https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
-echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
-sudo apt update
-sudo apt install terraform -y
+# Helm
+curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
 
-# Installing Trivy
-#!/bin/bash
-sudo apt-get install wget apt-transport-https gnupg lsb-release -y
-wget -qO - https://aquasecurity.github.io/trivy-repo/deb/public.key | sudo apt-key add -
-echo deb https://aquasecurity.github.io/trivy-repo/deb $(lsb_release -sc) main | sudo tee -a /etc/apt/sources.list.d/trivy.list
-sudo apt update
-sudo apt install trivy -y
+# Terraform
+wget -qO- https://apt.releases.hashicorp.com/gpg | gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
+echo "deb [signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(lsb_release -cs) main" > /etc/apt/sources.list.d/hashicorp.list
+apt-get update -y
+apt-get install -y terraform
+
+# Trivy - version épinglée sûre (0.69.4 à 0.69.6 étaient piégées en mars 2026)
+curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.69.3
+
+systemctl restart jenkins
+echo "INSTALLATION TERMINEE" > /tmp/install-done.txt
