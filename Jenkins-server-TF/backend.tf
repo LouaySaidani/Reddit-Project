@@ -1,6 +1,6 @@
 terraform {
   backend "s3" {
-    bucket         = "reddit-tfstate-700335172432"
+    bucket         = "CHANGE-ME-tfstate-bucket" # ID AWS masqué
     region         = "us-east-1"
     key            = "Reddit-Project/Jenkins-Server-TF/terraform.tfstate"
     dynamodb_table = "Lock-Files"
