@@ -16,7 +16,7 @@ spec:
     spec:
       containers:
       - name: reddit-clone
-        image: louays/reddit:1
+        image: louays/reddit:4
         ports:
         - containerPort: 3000
         resources:
